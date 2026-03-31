@@ -1,0 +1,36 @@
+@startuml Bookkeeper
+title Оплата услуг и бухгалтерия (To-Be)
+
+skinparam componentStyle rectangle
+
+actor "Пациент" as P
+actor "Кассир" as C
+actor "Бухгалтер" as B
+
+rectangle "IdM/AD" as IAM
+
+database "Billing DB\n[domain:billing\nsensitivity:confidential\npii:financial]" as BILLDB
+database "1C:Бухгалтерия (серверный режим)\n[domain:billing,hr\nsensitivity:confidential]" as ACC
+
+node "Payment Gateway\n(PCI DSS zone,\ntokenization)" as PAYGW
+node "KKM" as KKM
+node "Cashier UI\n(минимум ПДн,\nтолько ID пациента)" as CASHUI
+node "Audit & Monitoring" as AUDIT
+
+P --> CASHUI : Оплата услуг
+C --> IAM : Логин кассира
+IAM --> CASHUI : Роли кассира,\nфилиал
+
+CASHUI --> PAYGW : Платёжные данные\n(карта/СБП) -> токен
+PAYGW --> BILLDB : Транзакция с токеном,\nID пациента, сумма,\nуслуга\n(без «сырых» данных карты)
+
+CASHUI --> KKM : Пробитие чека\n(сумма, услуга, ID пациента)
+KKM --> ACC : Фискальные данные\n(через защищённый коннектор)
+
+B --> ACC : Бухгалтерские операции
+ACC --> BILLDB : Сверка, агрегации\nчерез технический идентификатор,\nбез доступа к медданным
+
+CASHUI --> AUDIT : Логи операций кассира
+ACC --> AUDIT : Логи проводок,\nподозрительные операции
+
+@enduml
