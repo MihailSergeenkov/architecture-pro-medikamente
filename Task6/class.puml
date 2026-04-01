@@ -1,0 +1,77 @@
+@startuml class
+!include C4/C4_Container.puml
+
+title Medikamente - Data Classification Engine for Analytics Lake
+
+Person(ba, "Business Analyst", "Использует BI и отчёты")
+Person(ds, "Data Scientist", "Использует обезличенные датасеты и фичи")
+Person(steward, "Data Steward / Privacy Officer", "Подтверждает спорную классификацию и политики")
+
+System_Boundary(core, "Operational Systems") {
+  Container(emr, "EMR / Medical Records", "Java + Postgres", "Источник медданных и приёмов")
+  Container(billing, "Billing Service", "Java + Postgres", "Источник платежей и услуг")
+  Container(crm, "CRM Service", "Java + Postgres", "Источник клиентских и коммуникационных данных")
+  Container(lab, "Lab Integration", "Java + API", "Источник результатов анализов")
+  Container(legacy, "Legacy Adapter", "ETL/Files", "Excel, PDF, JPG, 1C file exports")
+}
+
+System_Boundary(classification, "Data Classification & Privacy Control Layer") {
+  Container(ingest, "Batch Ingestion Service", "Kafka / ETL", "Принимает batch-файлы и выгрузки из источников")
+  Container(profiler, "Schema Discovery & Profiling", "Spark / Python", "Определяет схему, типы полей, drift и профили данных")
+  Container(classifier, "Classification Engine", "Python / Rules + ML", "Классифицирует поля по sensitivity, pii_type, domain")
+  Container(review, "Human Review Workflow", "Web UI + Queue", "Ручная проверка low-confidence классификации")
+  Container(enforcer, "Privacy Enforcement Service", "Java / Python", "Применяет токенизацию, маскирование, маршрутизацию по зонам")
+  Container(catalog, "Metadata Catalog & Lineage", "OpenMetadata / Atlas", "Хранит теги, lineage, владельцев и политики")
+  Container(policy, "Policy & Access Gateway", "OPA / API Gateway", "Контролирует доступ к аналитическим данным по тегам")
+  Container(audit, "Audit & Monitoring", "Elastic/ClickHouse", "Аудит решений классификации, drift, policy violations")
+}
+
+System_Boundary(storage, "Analytics Storage") {
+  ContainerDb(raw, "Raw Restricted Zone", "Object Storage / Parquet", "Сырые данные, шифрование, ограниченный доступ")
+  ContainerDb(quarantine, "Quarantine Zone", "Object Storage", "Наборы со спорной классификацией или нарушением политики")
+  ContainerDb(cln, "Cleansed / Pseudonymized Zone", "Object Storage / Parquet", "Очищенные и обезличенные данные")
+  ContainerDb(gold, "Curated / Gold Zone", "ClickHouse / DWH", "Витрины для BI, ML и отчётности")
+  ContainerDb(feature, "Feature Store", "ClickHouse / Redis", "Обезличенные признаки для ML/AI")
+}
+
+System_Boundary(consumers, "Analytics Consumers") {
+  Container(bi, "BI Platform", "Metabase / Superset / Power BI", "Отчёты и дашборды")
+  Container(ml, "ML/AI Platform", "Jupyter / MLflow", "ML и AI на обезличенных данных")
+}
+
+Rel(emr, ingest, "Batch/stream выгрузки", "ETL")
+Rel(billing, ingest, "Batch/stream выгрузки", "ETL")
+Rel(crm, ingest, "Batch/stream выгрузки", "ETL")
+Rel(lab, ingest, "Batch/stream выгрузки", "ETL")
+Rel(legacy, ingest, "Файлы Excel/PDF/JPG/1C", "Batch")
+
+Rel(ingest, profiler, "Передаёт новые наборы", "Events/Batch")
+Rel(profiler, classifier, "Схема, статистики, drift flags", "Metadata + profile")
+Rel(classifier, review, "Отправляет low-confidence случаи", "Queue")
+Rel(steward, review, "Подтверждает/исправляет классификацию", "Web UI")
+Rel(review, classifier, "Возвращает утверждённые правила/метки", "Feedback")
+Rel(classifier, enforcer, "Теги, confidence, sensitivity class", "Metadata")
+Rel(classifier, catalog, "Пишет теги и классификацию", "API")
+Rel(profiler, catalog, "Пишет schema metadata", "API")
+Rel(enforcer, catalog, "Пишет lineage и applied controls", "API")
+
+Rel(ingest, raw, "Сохраняет сырой batch", "Encrypted batch load")
+Rel(classifier, quarantine, "Направляет спорные/небезопасные наборы", "Batch")
+Rel(enforcer, cln, "Пишет очищенные/псевдонимизированные данные", "Batch")
+Rel(enforcer, gold, "Строит privacy-safe витрины", "ETL/ELT")
+Rel(enforcer, feature, "Строит privacy-safe признаки", "ETL/ELT")
+
+Rel(policy, catalog, "Читает теги и владельцев", "API")
+Rel(policy, gold, "Контролирует доступ к витринам", "SQL/API guard")
+Rel(policy, feature, "Контролирует доступ к фичам", "API")
+Rel(ba, bi, "Строит отчёты", "HTTPS")
+Rel(ds, ml, "Работает с моделями", "HTTPS")
+Rel(bi, policy, "Запрашивает доступ к данным", "HTTPS")
+Rel(ml, policy, "Запрашивает доступ к данным", "HTTPS")
+
+Rel(policy, audit, "Логи решений доступа", "Async logs")
+Rel(classifier, audit, "Метрики precision/recall/drift", "Async logs")
+Rel(profiler, audit, "Schema drift и profiling logs", "Async logs")
+Rel(enforcer, audit, "Нарушения policy, quarantine events", "Async logs")
+
+@enduml

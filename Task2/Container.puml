@@ -1,0 +1,153 @@
+@startuml Container
+!include C4/C4_Container.puml
+
+title Medikamente
+
+Person(patient, "Пациент", "Записывается на приём, смотрит свои данные")
+Person(doctor, "Доктор", "Медицинский специалист")
+Person(reception, "Администратор", "Ресепшен, запись пациентов")
+Person(cashier, "Кассир", "Принимает оплату")
+Person(bookkeeper, "Бухгалтер", "Ведёт бухгалтерию")
+Person(whkeeper, "Сотрудник склада", "Учёт ТМЦ")
+Person(ba, "Бизнес-аналитик", "Делает отчёты и аналитику")
+Person(itadmin, "IT Админ", "Админ инфраструктуры и безопасности")
+
+System_Boundary(clinic, "Medicamente Core Systems") {
+  Container(patientPortal, "Patient Portal & Mobile App", "Web/Mobile + Java", "Самозапись, просмотр своих анализов, заключений, договоров")
+
+  Container(staffPortal, "Staff Portal", "Web + Java", "Интерфейс для ресепшена, врачей, кассиров, склада")
+
+  Container(emr, "Medical Records Service", "Java + Postgres", "Медкарты, приёмы, назначения, диагнозы")
+
+  Container(billing, "Billing Service", "Java + Postgres", "Учёт оплат, связи с ККМ и 1С")
+
+  Container(crm, "CRM Service", "Java + Postgres", "История взаимодействий с пациентами, маркетинг (минимизированные данные)")
+
+  Container(labIntegration, "Lab Integration Service", "Java + HTTP/mTLS", "Интеграция с лабораторией, обмен анализами по API, псевдонимизация")
+
+  Container(warehouseSvc, "Inventory Service", "Сервис обёртка", "Учёт ТМЦ, интеграция с 1C:Торговля и склад")
+
+  Container(erp1c, "1C:Бухгалтерия", "1C (серверный режим)", "Бухучёт, зарплаты, налоги, без медданных")
+
+  Container(notify, "Notification Service", "Java + SMS/Push/Voice", "Отправка напоминаний и уведомлений пациентам с минимальным набором ПДн")
+
+  Container(iam, "IdM/IDP", "Keycloak/OpenID Connect", "Аутентификация, SSO, MFA, роли и атрибуты (RBAC/ABAC)")
+
+  Container(consent, "Consent & Preferences Service", "Java + Postgres", "Согласия на обработку ПДн, маркетинг, настройки уведомлений")
+
+  Container(policy, "Privacy Policy Engine (PDP)", "Java/OPA", "Централизованные решения по доступу на основе тегов и политик")
+
+  Container(catalog, "Data Catalog & Lineage", "OpenMetadata/Atlan", "Реестр датасетов, тегирование (domain, sensitivity, pii_type, retention)")
+
+  Container(audit, "Audit & Security Monitoring", "Elastic/ClickHouse + VictoriaMetrics", "Централизованный аудит доступа к ПДн/медданным, детектирование аномалий")
+
+  Container(dsr, "Data Subject Rights Service", "Java + Postgres", "Реализация прав субъекта: копия, исправление, удаление/анонимизация")
+
+  Container(dpgw, "Data Protection Gateway", "Java + Kafka/HTTP", "Шлюз защиты данных: обнаружение ПДн, минимизация, токенизация при входе данных")
+
+}
+
+System_Boundary(analytics, "Analytics & AI Platform") {
+
+  ContainerDb(raw, "Raw Data Lake", "Object Storage + Parquet", "Шифрованная сырая зона, доступ только для data-engineers; high sensitivity")
+
+  ContainerDb(cln, "Cleansed / Pseudonymized Zone", "Object Storage + Parquet", "Очищенные и псевдонимизированные данные для BI/ML")
+
+  ContainerDb(dwh, "Analytics Warehouse", "ClickHouse/Postgres", "Агрегированные витрины для отчётов и аналитики")
+
+  ContainerDb(featureStore, "Feature Store", "ClickHouse/Redis", "Обезличенные фичи для ML/AI моделей")
+
+  Container(analyticsGw, "Analytics Access Gateway", "API Gateway", "Единая точка доступа BI/ML к данным с проверкой политик")
+
+  Container(biTool, "BI Tool", "Power BI/Metabase", "Строит отчёты и дашборды по витринам")
+
+  Container(mlPlatform, "ML/AI Platform", "Jupyter + MLflow", "Обучение моделей, включая LLM на обезличенных данных")
+
+}
+
+Rel(patient, patientPortal, "Использует", "HTTPS/TLS")
+Rel(doctor,  staffPortal, "Работает через", "HTTPS/TLS")
+Rel(reception, staffPortal, "Работает через", "HTTPS/TLS")
+Rel(cashier, staffPortal, "Работает через", "HTTPS/TLS")
+Rel(whkeeper, staffPortal, "Работает через", "HTTPS/TLS")
+Rel(bookkeeper, erp1c, "Работает через", "1C/VPN")
+Rel(ba, biTool, "Создаёт отчёты", "HTTPS/TLS")
+Rel(itadmin, iam, "Администрирует", "HTTPS/VPN")
+
+Rel(patientPortal, iam, "OIDC login / MFA", "HTTPS")
+Rel(staffPortal, iam, "SSO / RBAC", "HTTPS")
+Rel(emr, iam, "Проверка токенов / ролей", "JWT introspection")
+Rel(billing, iam, "Проверка токенов / ролей", "JWT introspection")
+Rel(crm, iam, "Проверка токенов / ролей", "JWT introspection")
+Rel(labIntegration, iam, "Service-to-service auth", "mTLS/OAuth2")
+Rel(analyticsGw, iam, "Аутентификация аналитиков/сервисов", "OIDC")
+
+Rel(patientPortal, consent, "Читает/изменяет согласия", "HTTPS")
+Rel(staffPortal, consent, "Просмотр статуса согласий", "HTTPS")
+
+Rel(patientPortal, policy, "Запрос решений по доступу к полям", "gRPC/HTTP")
+Rel(staffPortal, policy, "Запрос решений (RBAC/ABAC + теги)", "gRPC/HTTP")
+Rel(emr, policy, "Разрешить/запретить операции с медданными", "gRPC/HTTP")
+Rel(billing, policy, "Проверка доступа к финансовым данным", "gRPC/HTTP")
+Rel(crm, policy, "Проверка доступа к профилю/контактам", "gRPC/HTTP")
+Rel(analyticsGw, policy, "Проверка выдачи наборов данных", "gRPC/HTTP")
+
+Rel(consent, catalog, "Тегирует датасеты по legal_basis", "HTTPS")
+Rel(policy, catalog, "Читает теги domain/sensitivity/pii_type", "HTTPS")
+
+Rel(patientPortal, emr, "Запись на приём, просмотр своих записей", "REST/JSON via API Gateway")
+Rel(patientPortal, billing, "Просмотр оплат и чеков", "REST/JSON")
+Rel(patientPortal, notify, "Инициирует уведомления", "Events/Kafka")
+
+Rel(staffPortal, emr, "Управление приёмами и медкартами", "REST/JSON")
+Rel(staffPortal, billing, "Создание счетов/оплат", "REST/JSON")
+Rel(staffPortal, crm, "Работа с профилем и контактами", "REST/JSON")
+Rel(staffPortal, warehouseSvc, "Заявки на ТМЦ", "REST/JSON")
+
+Rel(billing, erp1c, "Проводки по оплатам", "Secure API/1C connector")
+Rel(warehouseSvc, erp1c, "Движение ТМЦ", "Secure API/1C connector")
+Rel(labIntegration, emr, "Передаёт результаты анализов", "Events/REST")
+
+Rel(notify, consent, "Проверяет разрешённые каналы связи", "HTTPS")
+
+Rel(kkm, dpgw, "Фискальные данные чеков", "TCP/IP + OLE/HTTP") 
+Rel(labSystem, dpgw, "Результаты анализов по API", "HTTPS/mTLS") 
+Rel(dpgw, emr, "Минимизированные медданные", "REST/JSON")
+Rel(dpgw, billing, "Минимизированные платёжные данные", "REST/JSON")
+
+Rel(patientPortal, audit, "Технические логи доступа", "Async logs")
+Rel(staffPortal, audit, "Технические логи доступа", "Async logs")
+Rel(emr, audit, "Журналы чтения/записи медданных", "Async logs")
+Rel(billing, audit, "Журналы операций с платежами", "Async logs")
+Rel(labIntegration, audit, "Журналы обмена с лабораторией", "Async logs")
+Rel(analyticsGw, audit, "Журналы аналитических запросов", "Async logs")
+
+Rel(dsr, emr, "Команды на исправление/удаление/анонимизацию", "REST/JSON")
+Rel(dsr, billing, "Команды на удаление там, где возможно", "REST/JSON")
+Rel(dsr, crm, "Команды на ограничение обработки профиля", "REST/JSON")
+Rel(dsr, analyticsGw, "Прокидывает запросы на удаление в витринах/фичах", "REST/JSON")
+
+Rel(emr, dpgw, "События о приёмах/диагнозах", "Events/Kafka")
+Rel(billing, dpgw, "События о платежах", "Events/Kafka")
+Rel(crm, dpgw, "События о взаимодействиях", "Events/Kafka")
+Rel(labIntegration, dpgw, "События о результатах анализов", "Events/Kafka")
+
+Rel(dpgw, raw, "PII‑aware ingestion (minimization, tokenization)", "Batch/Streaming")
+Rel(raw, cln, "Очистка, псевдонимизация, удаление лишних полей", "ETL/ELT jobs")
+Rel(cln, dwh, "Формирование агрегированных витрин", "ETL/ELT jobs")
+Rel(cln, featureStore, "Подготовка фичей для моделей", "ETL/ELT jobs")
+
+Rel(raw, catalog, "Регистрация схем и тегов", "Metadata sync")
+Rel(cln, catalog, "Наследование и уточнение тегов", "Metadata sync")
+Rel(dwh, catalog, "Описания витрин и чувствительности", "Metadata sync")
+Rel(featureStore, catalog, "Описания фичей и ограничений", "Metadata sync")
+
+Rel(biTool, analyticsGw, "Запросы отчётов/витрин", "HTTPS/SQL over API")
+Rel(mlPlatform, analyticsGw, "Запросы датасетов для обучения", "HTTPS/SQL over API")
+
+Rel(analyticsGw, dwh, "Чтение агрегированных витрин", "SQL")
+Rel(analyticsGw, featureStore, "Чтение фичей", "SQL/Key-value")
+Rel(analyticsGw, policy, "Проверка прав на выдачу датасета", "gRPC/HTTP")
+Rel(analyticsGw, catalog, "Чтение тегов датасетов/колонок", "HTTPS")
+
+@enduml

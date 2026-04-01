@@ -1,0 +1,33 @@
+@startuml Patient_Portal
+title Портал/мобильное приложение пациента (To-Be)
+
+skinparam componentStyle rectangle
+
+actor "Пациент" as P
+
+rectangle "OIDC, MFA" as IdP
+
+database "Patient Profile DB\n[domain:patient_profile\nsensitivity:confidential]" as PDB
+database "Medical Records DB\n[domain:medical_record\nsensitivity:highly_confidential]" as MRDB
+database "Lab Results DB\n[domain:lab_results\nsensitivity:highly_confidential]" as LABDB
+
+node "Patient Portal API\n(ABAC)" as PPAPI
+node "Notification Service\n(SMS/Push/Voice,\nминимизация ПДн)" as NOTIF
+node "Audit & Monitoring" as AUDIT
+
+P --> IdP : Логин (пароль+MFA)
+IdP --> P : Токен с subject=id пациента
+
+P --> PPAPI : Запись на приём,\nпросмотр своих данных\n(по токену)
+PPAPI --> PDB : Чтение/изменение\nтолько профиля пациента\nпо subject
+PPAPI --> MRDB : Только чтение\nмедкарт пациента\n(фильтрация по patient_id)
+PPAPI --> LABDB : Только чтение\nсвоих анализов
+
+PPAPI --> NOTIF : События:\nсоздание/перенос/отмена записи\n(телефон/e-mail/токен push)
+NOTIF --> P : SMS/Push/звонок
+
+PPAPI --> AUDIT : Полный аудит\nдоступа пациента к данным
+NOTIF --> AUDIT : Логи отправленных\nуведомлений
+
+@enduml
+

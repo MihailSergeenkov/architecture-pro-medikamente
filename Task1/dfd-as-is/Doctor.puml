@@ -1,0 +1,18 @@
+@startuml Doctor
+title Приём у врача (As-Is)
+
+actor "Пациент" as P
+actor "Доктор" as D
+folder "Journal-Doctor-FIO\n(Excel)" as JD
+folder "Excel Patients" as EP
+folder "Data files\n(Excel, JPG, PDF)" as FS
+rectangle "Lab external system\n(без интеграции)" as LAB
+
+P --> D : Устная информация,\nжалобы, история болезни
+D --> JD : Вносит запись о приёме\n(ФИО, дата, жалобы,\nдиагноз, назначение)
+JD --> FS : Может сохранять/печатать\nи сканировать записи,\nдополняя карту пациента
+D --> LAB : Направление на анализы\n(бумажный бланк/скан)
+LAB --> FS : Результаты анализов (скан)
+D --> EP : Может просматривать\nобщий Excel с пациентами
+
+@enduml

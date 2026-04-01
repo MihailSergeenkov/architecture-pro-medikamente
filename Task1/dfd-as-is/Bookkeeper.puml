@@ -1,0 +1,21 @@
+@startuml Bookkeeper
+title Оплата услуг и бухгалтерия (As-Is)
+
+actor "Пациент" as P
+actor "Кассир" as C
+actor "Бухгалтер" as B
+folder "Excel Payments\n(общий диск)" as EXPay
+database "1C:Бухгалтерия\n(файловый режим)" as ACC
+rectangle "KKM\n(кассовые аппараты)" as KKM
+rectangle "Windows Server\n(AD, FileServer, Exchange)" as WS
+
+P --> C : Оплата услуг
+C --> KKM : Пробивает чек\n(сумма, услуга,\nидентификатор пациента\nили договора)
+KKM --> ACC : Данные о чеке\nчерез компоненту OLE
+C --> EXPay : Вносит оплату вручную\n(ФИО, услуга, сумма,\nдата, способ оплаты)
+
+B --> ACC : Обработка платежей,\nзарплаты, налоги
+B --> EXPay : Экспорт/импорт данных\nв Excel для сверок
+WS --> ACC : Хранение файловой базы\n1С на файловом сервере
+
+@enduml

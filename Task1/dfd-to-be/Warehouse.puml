@@ -1,0 +1,27 @@
+@startuml Warehouse
+title Учёт ТМЦ (To-Be)
+
+skinparam componentStyle rectangle
+
+actor "Сотрудник склада" as W
+actor "Бухгалтер" as B
+
+rectangle "IdM/AD" as IAM
+
+database "1C:Торговля и склад (серверный режим)\n[domain:inventory\nsensitivity:internal]" as WH1C
+database "1C:Бухгалтерия (серверный режим)\n[domain:billing,inventory\nsensitivity:internal]" as ACC
+
+node "Inventory UI" as INVUI
+node "Audit & Monitoring" as AUDIT
+
+W --> IAM : Логин кладовщика
+IAM --> INVUI : Роль склад,\nфилиал
+
+INVUI --> WH1C : Операции с ТМЦ\n(приход, расход, списание)
+
+WH1C --> ACC : Обмен данными по ТМЦ\n(регламентированный,\nбез ПДн пациентов)
+
+INVUI --> AUDIT : Логи действий склада
+ACC --> AUDIT : Логи обмена ТМЦ
+
+@enduml

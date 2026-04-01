@@ -1,0 +1,29 @@
+@startuml Patient
+title Процесс записи пациента (To-Be)
+
+skinparam componentStyle rectangle
+
+actor "Пациент" as P
+actor "Администратор" as R
+
+rectangle "IdM/AD\n(аутентификация, RBAC)" as IAM
+
+database "Patient Profile DB\n[domain:patient_profile\nsensitivity:confidential\npii:identifying,contact]" as PDB
+database "Consent & Contracts Store\n[domain:legal\nsensitivity:highly_confidential\npii:identifying]" as CDB
+
+node "Reception Portal\n(ABAC, audit,\nminimized fields)" as RPORT
+node "File Storage (secure)\n(шифрование, DLP,\nretention policies)" as SECFS
+node "Audit & Monitoring\n(logs, anomaly alerts)" as AUDIT
+
+P --> RPORT : Запрос записи,\nввод минимального набора ПДн
+R --> IAM : Логин по домену
+IAM --> RPORT : Токен доступа\n(роль: ресепшен,\nатрибуты отдела)
+
+RPORT --> PDB : Создание/обновление профиля\n(ФИО, дата рождения,\nтелефон, e-mail)\n[шифрование на уровне БД,\nколоночное шифрование медданных]
+RPORT --> CDB : Регистрация согласий\nна обработку ПДн и маркетинг
+
+RPORT --> SECFS : Загрузка сканов договоров\n(шифрование на диске,\nограниченный доступ по тегам)
+
+RPORT --> AUDIT : Логи действий:\nкто создал/изменил запись,\nкакие поля трогал\n(псевдонимизация в логах)
+
+@enduml

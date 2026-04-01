@@ -1,0 +1,32 @@
+@startuml Doctor
+title Приём у врача (To-Be)
+
+skinparam componentStyle rectangle
+
+actor "Пациент" as P
+actor "Доктор" as D
+
+rectangle "IdM/AD\n(аутентификация, RBAC/ABAC)" as IAM
+
+database "Patient Profile DB\n[domain:patient_profile\nsensitivity:confidential]" as PDB
+database "Medical Records DB\n[domain:medical_record\nsensitivity:highly_confidential\npii:health]" as MRDB
+database "Lab Results DB\n[domain:lab_results\nsensitivity:highly_confidential\npii:health]" as LABDB
+
+node "Doctor Portal\n(контекстная маскировка)" as DPRT
+node "Lab API Gateway\n(PII minimization,\nOAuth2, mTLS)" as LABAPI
+node "Audit & Monitoring" as AUDIT
+
+P --> DPRT : Жалобы, история болезни
+D --> IAM : Логин врача\n(специализация, филиал)
+IAM --> DPRT : Токен с ролями и атрибутами
+
+DPRT --> PDB : Только чтение\nминимального набора ПДн
+DPRT --> MRDB : Запись записей приёма\n(диагноз, назначения,\nзаключения)\n[многоуровневое шифрование]
+
+DPRT --> LABAPI : Направление на анализы\n(псевдонимизированный идентификатор\nпациента, минимальный набор ПДн)
+LABAPI --> LABDB : Сохранение результатов анализов\n(связка через псевдоним)
+LABAPI --> DPRT : Доступ врачу только\nк анализам своих пациентов\nпо атрибутам (ABAC)
+
+DPRT --> AUDIT : Логи чтения/записи\nмедданных, аномалии\n(массовые выборки, доступ вне смены)
+
+@enduml

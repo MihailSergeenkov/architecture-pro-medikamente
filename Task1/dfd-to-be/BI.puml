@@ -1,0 +1,39 @@
+@startuml BI
+title Data Lake / BI / ML потоки с тегированием (To-Be)
+
+skinparam componentStyle rectangle
+
+node "Source Systems" as SRC {
+  database "Patient Profile DB" as PDB
+  database "Medical Records DB" as MRDB
+  database "Billing DB" as BILLDB
+  database "Lab Results DB" as LABDB
+}
+
+node "ETL/ELT Pipeline\n(masking, pseudonymization,\npolicy enforcement)" as ETL
+database "Raw Zone\n(Data Lake)\n[tags: sensitivity=highly_confidential]" as RAW
+database "Cleansed Zone\n(Data Lake)\n[tags: sensitivity=confidential]" as CLN
+database "Analytics Warehouse\n[tags: mostly_aggregated]" as DWH
+node "Metadata Catalog / Lineage\n(OpenMetadata/Atlan)\n(tags: domain, sensitivity,\npii_type, retention)" as CATALOG
+
+node "BI Tools" as BI
+node "ML/AI Platform\n(LLM, models)" as ML
+node "Audit & Monitoring" as AUDIT
+
+SRC --> ETL : Регламентные выгрузки данных\n(защищённый канал,\nминимум полей)
+ETL --> RAW : Загрузка исходных данных\n(шифрование, ограниченный доступ)
+ETL --> CLN : Очистка, псевдонимизация\nудаление лишних ПДн\n(Data Minimization)
+CLN --> DWH : Аггрегации, витрины\nбез подробных ПДн
+
+ETL --> CATALOG : Регистрация схем,\nавто-тегирование колонок
+CATALOG --> BI : Наследование тегов\nдля политик доступа в отчётах
+CATALOG --> ML : Определение датасетов,\nгде разрешено использование\nдля обучения
+
+DWH --> BI : Отчёты, дашборды\n(без медданных)
+CLN --> ML : Анонимизированные данные\nдля моделей
+
+ETL --> AUDIT : Логи доступа к Data Lake
+BI --> AUDIT : Логи построения отчётов
+ML --> AUDIT : Логи обучения/инференса
+
+@enduml
